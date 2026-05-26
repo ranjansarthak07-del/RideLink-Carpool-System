@@ -1,0 +1,214 @@
+import { useState, useEffect } from "react";
+import { BASE_URL } from "../config";
+
+export default function CreateRide() {
+  const user = JSON.parse(localStorage.getItem("user")) || { user_id: 1 };
+
+  const [form, setForm] = useState({
+    source: "",
+    destination: "",
+    total_distance: "",
+    price_per_km: "",
+    available_seats: "",
+    ride_date: "",
+    ride_time: "",
+    vehicle_number: "",
+    driver_name: "",
+    contact_number: "",
+    gender_preference: "ANY",
+    vehicle_id: "" // 🔥 NEW
+  });
+
+  const [stops, setStops] = useState([]);
+  const [vehicles, setVehicles] = useState([]); // 🔥 NEW
+
+  // 🔥 FETCH VEHICLES
+  useEffect(() => {
+    fetch(`${BASE_URL}/vehicles/${user.user_id}`)
+      .then(res => res.json())
+      .then(data => setVehicles(data));
+  }, []);
+
+  // 🔄 form change
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  // ➕ add stop
+  const addStopField = () => {
+    setStops([
+      ...stops,
+      { stop_name: "", distance_from_start: "" }
+    ]);
+  };
+
+  // 🔄 stop change
+  const handleStopChange = (i, field, value) => {
+    const updated = [...stops];
+    updated[i][field] = value;
+    setStops(updated);
+  };
+
+  // 🚀 submit
+  const handleSubmit = async () => {
+    try {
+      if (!form.source || !form.destination) {
+        alert("Please fill source & destination");
+        return;
+      }
+
+      if (!form.ride_date || !form.ride_time) {
+        alert("Please select date & time");
+        return;
+      }
+
+      const res = await fetch(`${BASE_URL}/rides/create`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          ...form,
+          driver_id: user.user_id,
+          stops
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.message || "Error creating ride");
+        return;
+      }
+
+      const data = await res.json();
+
+      // ❌ पुराना तरीका भी रखा
+      for (let i = 0; i < stops.length; i++) {
+        const s = stops[i];
+
+        if (!s.stop_name || !s.distance_from_start) continue;
+
+        await fetch(`${BASE_URL}/rides/add-stop`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            ride_id: data.ride_id,
+            stop_name: s.stop_name,
+            stop_order: i + 1,
+            distance_from_start: s.distance_from_start
+          })
+        });
+      }
+
+      alert("Ride Created Successfully 🚀");
+
+    } catch (err) {
+      console.log(err);
+      alert("Something went wrong");
+    }
+  };
+
+  return (
+    <div className="p-8 bg-gradient-to-br from-gray-100 to-gray-200 min-h-screen">
+      <h1 className="text-3xl font-bold mb-6 text-gray-800">
+        🚗 Create Ride
+      </h1>
+
+      <div className="bg-white p-6 rounded-2xl shadow-lg grid grid-cols-2 gap-4">
+
+        <input name="source" placeholder="Source" onChange={handleChange} className="input"/>
+        <input name="destination" placeholder="Destination" onChange={handleChange} className="input"/>
+
+        <input name="total_distance" placeholder="Distance (km)" onChange={handleChange} className="input"/>
+        <input name="price_per_km" placeholder="Price/km" onChange={handleChange} className="input"/>
+
+        <input name="available_seats" placeholder="Seats" onChange={handleChange} className="input"/>
+
+        {/* 🔥 VEHICLE SELECT */}
+        <select
+          onChange={(e) =>
+            setForm({ ...form, vehicle_id: e.target.value })
+          }
+          className="input"
+        >
+          <option>Select Vehicle</option>
+          {vehicles.map((v) => (
+            <option key={v.vehicle_id} value={v.vehicle_id}>
+              {v.car_number}
+            </option>
+          ))}
+        </select>
+
+        <input name="vehicle_number" placeholder="Vehicle Number" onChange={handleChange} className="input"/>
+
+        <input name="driver_name" placeholder="Driver Name" onChange={handleChange} className="input"/>
+        <input name="contact_number" placeholder="Contact Number" onChange={handleChange} className="input"/>
+
+        <select
+          name="gender_preference"
+          onChange={handleChange}
+          className="input"
+        >
+          <option value="ANY">Anyone</option>
+          <option value="FEMALE">Female Only</option>
+          <option value="MALE">Male Only</option>
+        </select>
+
+        <input
+          type="date"
+          name="ride_date"
+          min={new Date().toLocaleDateString('en-CA')}
+          onChange={handleChange}
+          className="input"
+        />
+
+        <input type="time" name="ride_time" onChange={handleChange} className="input"/>
+      </div>
+
+      {/* STOPS */}
+      <div className="mt-6 bg-white p-5 rounded-2xl shadow-lg">
+        <h2 className="text-xl font-semibold mb-3 text-gray-700">
+          📍 Add Stops
+        </h2>
+
+        {stops.map((s, i) => (
+          <div key={i} className="flex gap-3 mb-3">
+            <input
+              placeholder="Stop Name"
+              value={s.stop_name}
+              onChange={(e) =>
+                handleStopChange(i, "stop_name", e.target.value)
+              }
+              className="input"
+            />
+
+            <input
+              placeholder="Distance (km)"
+              value={s.distance_from_start}
+              onChange={(e) =>
+                handleStopChange(i, "distance_from_start", e.target.value)
+              }
+              className="input"
+            />
+          </div>
+        ))}
+
+        <button
+          onClick={addStopField}
+          className="bg-gray-800 text-white px-4 py-2 rounded-lg hover:bg-black transition"
+        >
+          + Add Stop
+        </button>
+      </div>
+
+      <button
+        onClick={handleSubmit}
+        className="mt-6 bg-blue-600 hover:bg-blue-700 text-white px-10 py-3 rounded-xl shadow-lg transition"
+      >
+        Create Ride 🚀
+      </button>
+    </div>
+  );
+}
